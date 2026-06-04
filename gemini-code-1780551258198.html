@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle de Funcionários - Painel Operacional</title>
+    <style>
+        :root {
+            --primary: #25d366;
+            --secondary: #075e54;
+            --dark: #128c7e;
+            --background: #f0f2f5;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--background); margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 600px; background: white; margin: 0 auto; padding: 30px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h2 { color: var(--secondary); text-align: center; margin-bottom: 25px; font-weight: 600; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; font-weight: bold; color: #444; }
+        input[type="text"], input[type="datetime-local"], textarea { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
+        input:focus, textarea:focus { border-color: var(--dark); outline: none; box-shadow: 0 0 5px rgba(18, 140, 126, 0.3); }
+        .funcionario-input-group { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
+        .btn { padding: 12px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 14px; transition: background 0.3s; width: 100%; }
+        .btn-add { background-color: #f0f0f0; color: var(--secondary); border: 1px dashed var(--secondary); margin-bottom: 20px; }
+        .btn-add:hover { background-color: #e5ebe8; }
+        .btn-remove { background-color: #ff4d4d; color: white; padding: 12px; width: auto; }
+        .btn-submit { background-color: var(--primary); color: white; font-size: 16px; box-shadow: 0 3px 6px rgba(0,0,0,0.1); }
+        .btn-submit:hover { background-color: var(--dark); }
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Controle de Funcionários</h2>
+    <form id="cadastroForm">
+        
+        <div class="row">
+            <div class="form-group">
+                <label for="dataHora">Data e Hora</label>
+                <input type="datetime-local" id="dataHora" required>
+            </div>
+            <div class="form-group">
+                <label for="posto">Posto de Serviço</label>
+                <input type="text" id="posto" placeholder="Ex: Portaria Principal" required>
+            </div>
+        </div>
+
+        <div id="containerFuncionarios">
+            <div class="form-group">
+                <label>Nome Completo do Funcionário</label>
+                <div class="funcionario-input-group">
+                    <input type="text" class="nome-funcionario" placeholder="Digite o nome completo" required>
+                </div>
+            </div>
+        </div>
+
+        <button type="button" class="btn btn-add" onclick="adicionarFuncionario()">+ Adicionar Outro Funcionário neste Posto</button>
+
+        <div class="form-group">
+            <label for="observacao">Observação</label>
+            <textarea id="observacao" rows="4" placeholder="Digite observações importantes, se houver..."></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-submit">Salvar na Planilha e Enviar WhatsApp</button>
+    </form>
+</div>
+
+<script>
+    // Define a data e hora atual por padrão no carregamento
+    document.getElementById('dataHora').value = new Date().toISOString().slice(0, 16);
+
+    // Função para abrir novo campo de funcionário se houver mais de um no posto
+    function adicionarFuncionario() {
+        const container = document.getElementById('containerFuncionarios');
+        const div = document.createElement('div');
+        div.className = 'funcionario-input-group';
+        div.innerHTML = `
+            <input type="text" class="nome-funcionario" placeholder="Digite o nome completo" required>
+            <button type="button" class="btn btn-remove" onclick="removerFuncionario(this)">X</button>
+        `;
+        container.appendChild(div);
+    }
+
+    function removerFuncionario(botao) {
+        botao.parentElement.remove();
+    }
+
+    // Envio dos dados
+    document.getElementById('cadastroForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+
+        // URL do Google Apps Script gerado no Passo 1
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbz0-s6m_91dA7yo0Si2VIfLr3uA7_LY-e1Unpg_tQdhXbPco_F6hDIzWVhxIeZZyriaRA/exec"; 
+
+        const dataHoraInput = document.getElementById('dataHora').value;
+        const dataHoraFormatada = new Date(dataHoraInput).toLocaleString('pt-BR');
+        const posto = document.getElementById('posto').value;
+        const observacao = document.getElementById('observacao').value || "Nenhuma.";
+        
+        // Captura todos os funcionários adicionados
+        const inputsNome = document.querySelectorAll('.nome-funcionario');
+        let funcionarios = [];
+        inputsNome.forEach(input => {
+            if(input.value.trim() !== "") funcionarios.push({ nome: input.value.trim() });
+        });
+
+        // Monta o payload para a planilha
+        const dadosPayload = {
+            dataHora: dataHoraFormatada,
+            posto: posto,
+            observacao: observacao,
+            funcionarios: funcionarios
+        };
+
+        // 1. Envia para a Planilha Google via API do Apps Script
+        fetch(WEB_APP_URL, {
+            method: 'POST',
+            mode: 'no-cors', // Necessário para evitar bloqueio de CORS com o Google
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dadosPayload)
+        }).then(() => {
+            alert("Dados registrados na planilha com sucesso!");
+            // Após salvar na planilha, dispara a montagem e envio do WhatsApp
+            enviarWhatsApp(dataHoraFormatada, posto, funcionarios, observacao);
+        }).catch(err => {
+            alert("Erro ao salvar na planilha. O WhatsApp será aberto mesmo assim.");
+            enviarWhatsApp(dataHoraFormatada, posto, funcionarios, observacao);
+        });
+    });
+
+    // 2. Função para formatar o texto e disparar para o WhatsApp indicado
+    function enviarWhatsApp(dataHora, posto, funcionarios, observacao) {
+        const numero = "5521971459883";
+        
+        // Formata a lista de funcionários com quebras de linha
+        let listaFuncionarios = "";
+        funcionarios.forEach((f, index) => {
+            listaFuncionarios += `  ${index + 1}. ${f.nome}\n`;
+        });
+
+        // Montagem do texto profissional com encode para URL
+        let texto = `*CONTROLE DE FUNCIONÁRIOS*\n\n`;
+        texto += `📅 *Data/Hora:* ${dataHora}\n`;
+        texto += `📍 *Posto de Serviço:* ${posto}\n\n`;
+        texto += `👥 *Funcionário(s):*\n${listaFuncionarios}\n`;
+        texto += `📝 *Observação:* ${observacao}`;
+
+        const textoCodificado = encodeURIComponent(texto);
+        const urlLink = `https://api.whatsapp.com/send?phone=${numero}&text=${textoCodificado}`;
+
+        // Abre o WhatsApp em uma nova aba
+        window.open(urlLink, '_blank');
+    }
+</script>
+
+</body>
+</html>
